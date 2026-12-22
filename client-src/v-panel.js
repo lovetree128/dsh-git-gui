@@ -4,26 +4,23 @@
 const { h, cx, ICONS, React } = require('./dom')
 const { useStore, setState, getState } = require('./store')
 const { t } = require('./i18n')
-const { applySession, refreshStatus, refreshRemotes, settleConfirm, run, getApi, refreshCheck } = require('./control')
+const { applySession, refreshStatus, refreshTabData, refreshDiff, refreshRemotes, settleConfirm, run, getApi, refreshCheck } = require('./control')
 const { StatusView } = require('./v-status')
 const { FilesView } = require('./v-files')
 const { LogView } = require('./v-log')
-// ── Stage 2 功能(代码保留,暂不暴露给用户)────────────────────────────────────
-// 分支 / 储藏 / AI 修改 三部分已实现且有测试,但尚未达到发布标准,先对用户隐藏。
-// 启用方式:把对应条目加回下方 TABS(import 已保留,view 与 host 端点无需改动)。
 const { BranchView } = require('./v-branch')       // 分支管理 (git/branches, git/switchBranch, git/merge, git/pull, git/push, git/fetch)
 const { StashView } = require('./v-stash')         // 储藏 (git/stash)
 const { TimelineView } = require('./v-timeline')   // AI 修改时间线 (git/activity)
 
-// 当前发布(Stage 1)的标签页:
+
 const TABS = [
   ['status', 'tab.status'],
   ['files', 'tab.files'],
   ['log', 'tab.log'],
-  // Stage 2 启用时取消注释:
-  // ['branches', 'tab.branches'],
-  // ['stash', 'tab.stash'],
-  // ['timeline', 'tab.timeline'],
+
+  ['branches', 'tab.branches'],
+  ['stash', 'tab.stash'],
+  ['timeline', 'tab.timeline'],
 ]
 
 function ConfirmModal() {
@@ -71,6 +68,7 @@ function Toast() {
 function OutputBox() {
   const output = useStore((s) => s.output)
   const [open, setOpen] = React.useState(false)
+  React.useEffect(() => setOpen(output?.expanded === true), [output])
   if (output === null) return null
   return h('div', { className: 'gg-output' },
     h('button', { type: 'button', className: 'gg-output-head', onClick: () => setOpen(!open) },
@@ -180,7 +178,7 @@ function WorkspaceBar() {
       title: (remotes ?? []).length === 0 ? t('remote.emptyHint') : t('misc.remote'),
       onClick: () => setState({ remoteModal: true }),
     }, ICONS.globe),
-    h('button', { type: 'button', className: 'gg-icon-btn', title: t('action.refresh'), onClick: () => refreshStatus() }, ICONS.refresh),
+    h('button', { type: 'button', className: 'gg-icon-btn', title: t('action.refresh'), onClick: () => Promise.allSettled([refreshStatus(), refreshTabData(), refreshDiff(), refreshRemotes()]) }, ICONS.refresh),
   )
 }
 
@@ -195,15 +193,10 @@ function GitPanel(props) {
   const check = useStore((s) => s.check)
   const busy = useStore((s) => s.busy)
   const [width, setWidth] = React.useState(460)
-  const [tab, setTabLocal] = React.useState('status')
+  const tab = useStore((s) => s.tab)
   const dragRef = React.useRef(null)
 
-  React.useEffect(() => {
-    setState({ tab })
-  }, [tab])
-
   const onTab = (next) => {
-    setTabLocal(next)
     setState({ tab: next })
   }
 
@@ -250,11 +243,12 @@ function GitPanel(props) {
         TABS.map(([key, label]) => h('button', {
           type: 'button',
           role: 'tab',
+          'aria-selected': tab === key,
           key,
           className: cx('gg-tab', tab === key && 'gg-tab-active'),
           onClick: () => onTab(key),
         }, t(label)))),
-      h('div', { className: 'gg-tabbody' },
+      h('div', { className: 'gg-tabbody', key: cwd },
         tab === 'status' && h(StatusView, {}),
         tab === 'files' && h(FilesView, {}),
         tab === 'log' && h(LogView, {}),

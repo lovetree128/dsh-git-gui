@@ -15,24 +15,20 @@ function BranchView() {
   const branch = useStore((s) => s.status?.branch)
   const [newName, setNewName] = React.useState('')
 
-  React.useEffect(() => {
-    registerTabLoader('branches', async (w) => {
-      const result = await getApi().branches(w)
-      setState({ refs: result.refs, remotes: result.remotes, refsError: null })
-    })
-    if (cwd !== null) {
-      getApi().branches(cwd).then((r) => setState({ refs: r.refs, remotes: r.remotes, refsError: null }))
-        .catch((e) => setState({ refs: [], remotes: [], refsError: e.message }))
-    }
-  }, [cwd])
+  React.useEffect(() => registerTabLoader('branches', async (w) => {
+    const r = await getApi().branches(w)
+    return { refs: r.refs, remotes: r.remotes }
+  }, 'refsError'), [cwd])
 
-  const local = refs.filter((r) => !r.name.includes('/') && !r.name.startsWith('remotes/'))
-  const remote = refs.filter((r) => r.name.includes('/'))
+  const [query, setQuery] = React.useState('')
+  const visible = refs.filter((r) => r.name.toLowerCase().includes(query.trim().toLowerCase()))
+  const local = visible.filter((r) => !r.remote)
+  const remote = visible.filter((r) => r.remote)
 
-  const doSwitch = (name) => {
+  const doSwitch = (name, track = false) => {
     confirmThen({
       body: t('confirm.switch', { name }),
-      action: () => run(t('action.switch'), () => getApi().switchBranch(cwd, name, false)),
+      action: () => run(t('action.switch'), () => getApi().switchBranch(cwd, name, track ? 'track' : false)),
     })
   }
   const doMerge = (name) => {
@@ -55,19 +51,22 @@ function BranchView() {
   const row = (r, kind) => h('div', {
     className: cx('gg-ref-row', r.current && 'gg-ref-current'),
     key: r.name,
-    title: r.name,
+    title: [r.name, r.short, r.subject].join(' · '),
   },
     h('button', {
       type: 'button',
       className: 'gg-ref-name',
-      disabled: busy || r.current,
+      disabled: busy || r.current || kind === 'remote',
       onClick: () => (kind === 'local' ? doSwitch(r.name) : undefined),
     },
       ICONS.branch,
       h('span', {}, r.name),
       r.current && h('span', { className: 'gg-chip' }, t('branch.current')),
-      r.upstream && h('span', { className: 'gg-ref-upstream' }, `→ ${r.upstream}${r.track ? ` [${r.track}]` : ''}`)),
-    !r.current && kind === 'local' && h('button', {
+      r.upstream && h('span', { className: 'gg-ref-upstream' }, `→ ${r.upstream}${r.track ? ` ${r.track}` : ''}`)),
+    kind === 'remote' && h('button', {
+      type: 'button', className: 'gg-mini-btn', disabled: busy, onClick: () => doSwitch(r.name, true),
+    }, t('branch.track')),
+    !r.current && h('button', {
       type: 'button',
       className: 'gg-mini-btn',
       disabled: busy,
@@ -81,6 +80,8 @@ function BranchView() {
       h('button', { type: 'button', className: 'gg-btn', disabled: busy, onClick: () => doPull('rebase') }, 'Pull (rebase)'),
       h('button', { type: 'button', className: 'gg-btn', disabled: busy, onClick: doPush }, t('action.push')),
       h('button', { type: 'button', className: 'gg-btn', disabled: busy, onClick: doFetch }, t('action.fetch'))),
+    h('input', { type: 'search', className: 'gg-input gg-filter', placeholder: t('search.branch'),
+      value: query, onChange: (e) => setQuery(e.target.value) }),
     refsError && h('div', { className: 'gg-empty gg-empty-err' }, refsError),
     branch?.detached && h('div', { className: 'gg-banner' }, t('commit.detached')),
     h('div', { className: 'gg-branch-new' },

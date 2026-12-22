@@ -9,31 +9,30 @@ const { getApi, registerTabLoader, refreshDiff } = require('./control')
 
 function TimelineView() {
   const activity = useStore((s) => s.activity)
+  const error = useStore((s) => s.activityError)
   const cwd = useStore((s) => s.cwd)
 
-  React.useEffect(() => {
-    registerTabLoader('timeline', async (w) => {
-      const result = await getApi().activity(w, 100)
-      setState({ activity: result.entries })
-    })
-    if (cwd !== null) {
-      getApi().activity(cwd, 100).then((r) => setState({ activity: r.entries })).catch(() => {})
-    }
-  }, [cwd])
+  React.useEffect(() => registerTabLoader('timeline', async (w) => {
+    const r = await getApi().activity(w, 100)
+    return { activity: r.entries }
+  }, 'activityError'), [cwd])
+
+  if (error) return h('div', { className: 'gg-empty gg-empty-err' }, error)
 
   const openPath = (entry) => {
     // make the path relative to the effective repo root (nested repos are
     // supported: check.root may be deeper than the session cwd)
     let path = entry.path
-    const root = getState().check?.root
-    if (root && path.toLowerCase().startsWith(root.toLowerCase())) {
+    const root = getState().check?.root?.replace(/\\/g, '/')
+    path = path.replace(/\\/g, '/')
+    if (root && path.toLowerCase().startsWith(root.toLowerCase() + '/')) {
       path = path.slice(root.length).replace(/^[\\/]+/, '')
     }
     // untracked files have no worktree diff: open the untracked content preview
     const status = getState().status
     const statusFile = status?.files?.find((f) => f.path === path)
     const untracked = statusFile !== undefined && statusFile.x === '?'
-    const sel = { path, staged: false, untracked, cat: false }
+    const sel = { path, staged: statusFile?.y === '.', untracked, cat: !statusFile }
     setState({ selected: sel, diff: { ...sel, loading: true, error: null, data: null }, tab: 'status' })
     refreshDiff()
   }

@@ -4,7 +4,7 @@
  * uncommitted, red = untracked. Clicking opens the diff / content preview.
  */
 const { h, cx, ICONS, React } = require('./dom')
-const { useStore, setState } = require('./store')
+const { useStore, setState, getState } = require('./store')
 const { t } = require('./i18n')
 const { getApi, registerTabLoader, refreshDiff } = require('./control')
 
@@ -80,16 +80,10 @@ function FilesView() {
   const [filter, setFilter] = React.useState('')
   const [collapsed, setCollapsed] = React.useState(() => new Set())
 
-  React.useEffect(() => {
-    registerTabLoader('files', async (w) => {
-      const result = await getApi().tree(w)
-      setState({ tree: result, treeError: null })
-    })
-    if (cwd !== null) {
-      getApi().tree(cwd).then((r) => setState({ tree: r, treeError: null }))
-        .catch((e) => setState({ tree: null, treeError: String(e?.message ?? e) }))
-    }
-  }, [cwd])
+  React.useEffect(() => registerTabLoader('files', async (w) => {
+    const r = await getApi().tree(w)
+    return { tree: r }
+  }, 'treeError'), [cwd])
 
   const toggle = (path, isCollapsed) => {
     const next = new Set(collapsed)
@@ -99,9 +93,10 @@ function FilesView() {
   }
 
   const open = (file) => {
+    const status = getState().status?.files.find((f) => f.path === file.path)
     const sel = {
       path: file.path,
-      staged: false,
+      staged: status?.y === '.',
       untracked: file.state === 'untracked',
       cat: file.state === 'clean',
     }

@@ -6,14 +6,18 @@
 </p>
 
 <p align="center">
-  <img alt="Version 0.1.2" src="https://img.shields.io/badge/version-0.1.2-blue">
+  <img alt="Version 0.1.3" src="https://img.shields.io/badge/version-0.1.3-blue">
   <img alt="DeepSeek Harness rc.6" src="https://img.shields.io/badge/dsh-0.1.0--rc.6-skyblue">
   <img alt="MIT License" src="https://img.shields.io/badge/license-MIT-green">
 </p>
 
 A **Git graphical interface plugin** for the DeepSeek Harness Web UI: view, stage, commit, and revert project changes directly in the browser, while seeing every modification the Agent (harness) makes to workspace files in real time.
 
-> **Current version: v0.1.2** — Visual operations for viewing changes, committing/reverting, remote synchronization, and more are now available. Branch management, stash, and the AI modification timeline are planned to be completed and released in v0.2.0. See the [Roadmap](#roadmap) below for details.
+> **Local development build based on v0.1.3 (unreleased)**. Branches, Stash and the AI timeline are enabled.
+
+Open a file from Changes or Files and select **File history** to filter commits by path. **All commits** clears the path filter. Search covers loaded commits (100 at a time, up to 500). **View diff** shows the entire commit or stash.
+
+Filtering changed paths affects display only. Stage All and Unstage All operate across the full list. Resolve conflicts in an editor before clicking the file's status letter and confirming staging.
 
 ## Features
 
@@ -60,7 +64,7 @@ After installing the plugin, open the DeepSeek Harness Web UI and click the adde
 Host (Node):  GitService (@Remote, namespace `git`, Typert SRC mode → git/* endpoints)
                ├─ runner.js   spawn git (no shell) + per-workspace queue + output limit + error classification
                ├─ parse.js    porcelain v2 / unified diff / log / refs / stash parsing
-               └─ activity.js session/event → (session, turn, tool, file) timeline (Stage 2)
+               └─ activity.js session/event → (session, turn, tool, file) timeline
 
 Client (Browser): sidebar.footer.action entry button (uncommitted-count badge) + shell.overlay floating panel
                ├─ control.js  session cwd synchronization + polling + operation runner + confirmation dialogs
@@ -72,11 +76,11 @@ Client (Browser): sidebar.footer.action entry button (uncommitted-count badge) +
 
 | Stage | Content | Status |
 |--------------|---|---|
-| v0.1.1 | Changes / file tree / log + commit, stage, discard, revert, **Pull/Push/Fetch + Add Remote**, dark mode, nested repository detection | ✅ Current version |
-| v0.2.0 (unreleased) | **Branch management** (local/remote lists, switch/create, merge, ahead/behind) | 🔧 In progress |
-| v0.2.0 (unreleased) | **Stash** (push/pop/apply/drop) | 🔧 In progress |
-| v0.2.0 (unreleased) | **AI modification timeline** (session × turn × tool → file attribution view) | 🔧 In progress |
-| Future ideas | Reset entry point, file history (`git log -- <path>`), settings card (polling interval / Git path / identity fallback), interactive rebase (PTY) | 💡 To be designed |
+| v0.1.3 | Changes / file tree / log + commit, stage, discard, revert, **Pull/Push/Fetch + Add Remote**, dark mode, nested repository detection | ✅ Current version |
+| v0.2.0 (unreleased) | **Branch management** (local/remote lists, switch/create, merge, ahead/behind) | Available locally |
+| v0.2.0 (unreleased) | **Stash** (push/pop/apply/drop) | Available locally |
+| v0.2.0 (unreleased) | **AI modification timeline** (session × turn × tool → file attribution view) | Available locally |
+| Future ideas | Reset entry point, settings card (polling interval / Git path / identity fallback), interactive rebase (PTY) | 💡 To be designed |
 
 ## Limitations
 

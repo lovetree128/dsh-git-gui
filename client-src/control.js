@@ -8,6 +8,8 @@ const { t } = require('./i18n')
 let api = null
 let pollTimer = null
 let tabLoaders = {}   // tab -> loader fn
+let statusRequest = 0
+let diffRequest = 0
 let lastBadgeAt = 0
 let lastStatusAt = 0
 
@@ -62,8 +64,10 @@ async function refreshRemotes() {
   if (!api || s.cwd === null) return
   try {
     const result = await api.remoteList(s.cwd)
+    if (getState().cwd !== s.cwd) return
     setState({ remotes: result.remotes ?? [] })
   } catch {
+    if (getState().cwd !== s.cwd) return
     setState({ remotes: [] })
   }
 }
@@ -78,6 +82,7 @@ function tick() {
     if (now - lastStatusAt < OPEN_POLL_MS) return
     lastStatusAt = now
     refreshStatus()
+    if (s.tab === 'timeline') refreshTabData()
   } else if (now - lastBadgeAt >= BADGE_POLL_MS) {
     lastBadgeAt = now
     refreshStatus()
@@ -89,21 +94,27 @@ async function refreshCheck() {
   if (!api || s.cwd === null) return
   try {
     const result = await api.check(s.cwd)
+    if (getState().cwd !== s.cwd) return
     setState({ check: result })
     if (result.repo) refreshStatus()
   } catch (error) {
+    if (getState().cwd !== s.cwd) return
     setState({ check: { repo: false, gitVersion: '', error: error.message } })
   }
 }
 
-async function refreshStatus() {
+async function refreshStatus(force = false) {
   const s = getState()
   if (!api || s.cwd === null || s.check?.repo !== true) return
-  if (s.busy) return
+  if (s.busy && !force) return
+  const request = ++statusRequest
+  const stale = () => request !== statusRequest || getState().cwd !== s.cwd
   try {
     const result = await api.status(s.cwd)
+    if (stale()) return
     setState({ status: result, statusError: null })
   } catch (error) {
+    if (stale()) return
     setState({ statusError: String(error?.message ?? error) })
   }
 }
@@ -112,18 +123,21 @@ async function refreshDiff() {
   const s = getState()
   const selected = s.selected
   if (!api || s.cwd === null || selected === null) return
+  const request = ++diffRequest
   const key = { ...selected }
   setState({ diff: { ...key, loading: true, error: null, data: null } })
   try {
     const result = selected.cat === true
       ? await api.cat(s.cwd, selected.path)
       : await api.diff(s.cwd, selected.path, selected.staged, null, selected.untracked)
+    if (request !== diffRequest || s.cwd !== getState().cwd) return
     const current = getState()
     const cur = current.selected
     if (cur === null || cur.path !== selected.path || cur.staged !== selected.staged
       || cur.untracked !== selected.untracked || cur.cat !== selected.cat) return
     setState({ diff: { ...key, loading: false, error: null, data: result } })
   } catch (error) {
+    if (request !== diffRequest || s.cwd !== getState().cwd) return
     const current = getState()
     const cur = current.selected
     if (cur === null || cur.path !== selected.path) return
@@ -131,8 +145,21 @@ async function refreshDiff() {
   }
 }
 
-function registerTabLoader(tab, loader) {
+function registerTabLoader(tab, load, errorKey) {
+  let version = 0
+  const loader = async (cwd) => {
+    const request = ++version
+    const current = () => request === version && getState().cwd === cwd && tabLoaders[tab] === loader
+    try {
+      const patch = await load(cwd)
+      if (current()) setState({ ...patch, [errorKey]: null })
+    } catch (error) {
+      if (current()) setState({ [errorKey]: String(error?.message ?? error) })
+    }
+  }
   tabLoaders[tab] = loader
+  refreshTabData()
+  return () => { if (tabLoaders[tab] === loader) delete tabLoaders[tab] }
 }
 
 async function refreshTabData() {
@@ -157,22 +184,24 @@ async function run(label, fn, refresh = true) {
   setState({ busy: true, busyLabel: label })
   try {
     const result = await fn()
+    if (s.cwd !== getState().cwd) return false
     if (result && result.output !== undefined && result.output !== '') {
-      setState({ output: { title: label, text: result.output } })
+      setState({ output: { title: label, text: result.output, expanded: !refresh } })
     }
     if (refresh) {
-      await Promise.allSettled([refreshStatus(), refreshDiff(), refreshTabData()])
+      await Promise.allSettled([refreshStatus(true), refreshDiff(), refreshTabData()])
     }
     return true
   } catch (error) {
+    if (s.cwd !== getState().cwd) return false
     setState({
       toast: { kind: 'error', text: String(error?.message ?? error) },
       output: { title: label, text: String(error?.detail ?? error?.message ?? error) },
     })
-    if (refresh) await refreshStatus().catch(() => {})
+    if (refresh) await Promise.allSettled([refreshStatus(true), refreshDiff(), refreshTabData()])
     return false
   } finally {
-    setState({ busy: false, busyLabel: '' })
+    if (s.cwd === getState().cwd) setState({ busy: false, busyLabel: '' })
   }
 }
 

@@ -90,7 +90,9 @@ body[data-ds-dark-theme] { --gg-on-accent: #10141b; }
 .gg-spacer { flex: 1; }
 
 .gg-tabs { display: flex; flex-direction: column; flex: 1; min-height: 0; }
+.gg-input.gg-filter { margin: 6px 8px; width: calc(100% - 16px); box-sizing: border-box; flex: none; }
 .gg-tabbar {
+  overflow-x: auto; flex-shrink: 0; white-space: nowrap;
   display: flex; gap: 2px; padding: 5px 10px 0;
   border-bottom: 1px solid var(--dsw-alias-border-l1);
   overflow-x: auto; flex: none;
@@ -223,9 +225,9 @@ body[data-ds-dark-theme] { --gg-on-accent: #10141b; }
 .gg-stash { overflow-y: auto; flex: 1; }
 .gg-stash-new { display: flex; gap: 6px; padding: 8px 10px; }
 .gg-stash-list { padding: 0 10px 8px; }
-.gg-stash-row { display: flex; align-items: center; gap: 7px; padding: 4px 0; border-bottom: 1px solid var(--dsw-alias-border-l1); }
+.gg-stash-row { flex-wrap: wrap; display: flex; align-items: center; gap: 7px; padding: 4px 0; border-bottom: 1px solid var(--dsw-alias-border-l1); }
 .gg-stash-ref { font-family: ui-monospace, Consolas, monospace; font-size: 11px; flex: none; }
-.gg-stash-subject { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.gg-stash-subject { flex: 1 1 140px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
 .gg-timeline { overflow-y: auto; flex: 1; padding: 6px 10px; }
 .gg-tl-row {
@@ -284,7 +286,7 @@ body[data-ds-dark-theme] { --gg-on-accent: #10141b; }
 .gg-output-head:hover { background: var(--dsw-alias-interactive-bg-hover); }
 .gg-output-title { flex: 1; text-align: left; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .gg-output-body {
-  margin: 0 12px 10px; padding: 8px; max-height: 130px; overflow: auto;
+  margin: 0 12px 10px; padding: 8px; max-height: 36vh; overflow: auto;
   background: var(--dsw-alias-bg-layer-2); border-radius: 7px;
   font-family: ui-monospace, Consolas, monospace; font-size: 11px;
   white-space: pre-wrap; word-break: break-all;

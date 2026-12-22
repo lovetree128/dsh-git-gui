@@ -16,7 +16,7 @@ function groupFiles(status) {
   const untracked = []
   const conflicts = []
   for (const f of status?.files ?? []) {
-    const conflict = f.x === 'U' || f.y === 'U'
+    const conflict = f.x === 'U' || f.y === 'U' || ['AA', 'DD'].includes(f.x + f.y)
     if (conflict) conflicts.push(f)
     if (f.x === '?') untracked.push(f)
     else {
@@ -42,7 +42,7 @@ function FileRow({ file, kind, onOpen, onToggle, onDiscard }) {
     h('button', {
       type: 'button',
       className: cx('gg-letter', LETTER_CLASS[display]),
-      title: t('action.stage'),
+      title: t(kind === 'conflict' ? 'action.resolve' : kind === 'staged' ? 'action.unstage' : 'action.stage'),
       onClick: (e) => { e.stopPropagation(); onToggle() },
     }, display),
     h('span', { className: 'gg-file-main' },
@@ -86,9 +86,9 @@ function CommitBox() {
   const stagedCount = groups.staged.length
 
   const doCommit = async () => {
-    if (msg.trim() === '') return
+    if (busy || !stagedCount || groups.conflicts.length || msg.trim() === '') return
     const ok = await run(t('action.commit'), () => getApi().commit(cwd, msg.trim()))
-    if (ok) setState({ commitMsg: '' })
+    if (ok && getState().commitMsg === msg) setState({ commitMsg: '' })
   }
   const onKeyDown = (e) => {
     if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) {
@@ -121,7 +121,7 @@ function CommitBox() {
       h('button', {
         type: 'button',
         className: 'gg-btn gg-btn-primary',
-        disabled: busy || stagedCount === 0 || msg.trim() === '',
+        disabled: busy || groups.conflicts.length > 0 || stagedCount === 0 || msg.trim() === '',
         onClick: doCommit,
         title: stagedCount === 0 ? t('commit.hint') : undefined,
       }, `${t('action.commit')}${stagedCount > 0 ? ` (${stagedCount})` : ''}`),
@@ -141,6 +141,10 @@ function DiffPane() {
   if (diff.error !== null) {
     return h('div', { className: 'gg-diff' }, h('div', { className: 'gg-empty gg-empty-err' }, diff.error))
   }
+  const history = !selected.untracked && h('button', {
+    className: 'gg-mini-btn', type: 'button',
+    onClick: () => setState({ tab: 'log', logPath: selected.path, commits: [], logError: null }),
+  }, t('log.file'))
   // file-content mode (clean files opened from the tree view)
   if (selected.cat === true) {
     const data = diff.data ?? {}
@@ -150,6 +154,7 @@ function DiffPane() {
     return h('div', { className: 'gg-diff' },
       h('div', { className: 'gg-diff-head' },
         h('span', { className: 'gg-diff-path' }, selected.path),
+        history,
         h('span', { className: 'gg-chip' }, t('cat.title'))),
       h('div', { className: 'gg-diff-scroll' },
         data.binary
@@ -171,6 +176,7 @@ function DiffPane() {
   return h('div', { className: 'gg-diff' },
     h('div', { className: 'gg-diff-head' },
       h('span', { className: 'gg-diff-path' }, file.newPath),
+      history,
       selected.staged && h('span', { className: 'gg-chip' }, t('group.staged')),
       selected.untracked && h('span', { className: 'gg-chip' }, t('diff.newFile')),
       (file.oldPath && file.oldPath !== file.newPath) && h('span', { className: 'gg-diff-rename' }, `${file.oldPath} → ${file.newPath}`),
@@ -204,12 +210,15 @@ function StatusView() {
   const statusError = useStore((s) => s.statusError)
   const cwd = useStore((s) => s.cwd)
   const busy = useStore((s) => s.busy)
-  const groups = groupFiles(status)
+  const [filter, setFilter] = React.useState('')
+  const selected = useStore((s) => s.selected)
+  const groups = groupFiles({ files: status?.files.filter((f) =>
+    f.path.toLowerCase().includes(filter.trim().toLowerCase())) })
 
   React.useEffect(() => {
     // load identity once per workspace
     if (cwd !== null) {
-      getApi().identity(cwd).then((r) => setState({ identity: r })).catch(() => {})
+      getApi().identity(cwd).then((r) => { if (getState().cwd === cwd) setState({ identity: r }) }).catch(() => {})
     }
   }, [cwd])
 
@@ -223,9 +232,13 @@ function StatusView() {
     const fn = kind === 'staged'
       ? () => getApi().unstage(cwd, [file.path])
       : () => getApi().stage(cwd, [file.path])
-    run(kind === 'staged' ? t('action.unstage') : t('action.stage'), fn).then(() => {
+    run(kind === 'staged' ? t('action.unstage') : t('action.stage'), fn).then((ok) => {
+      if (!ok) return
       const sel = getState().selected
-      if (sel && sel.path === file.path) refreshDiff()
+      if (sel && sel.path === file.path && getState().cwd === cwd) {
+        const next = getState().status?.files.find((f) => f.path === file.path)
+        if (next) openDiff(next, next.x === '?' ? 'untracked' : next.x === '.' ? 'unstaged' : 'staged')
+      }
     })
   }
 
@@ -235,7 +248,8 @@ function StatusView() {
       body: kind === 'untracked'
         ? t('confirm.cleanFile', { name: file.path })
         : t('confirm.discardFile', { name: file.path }),
-      action: () => run(t('action.discard'), () => getApi().discard(cwd, [file.path], kind === 'untracked')).then(() => {
+      action: () => run(t('action.discard'), () => getApi().discard(cwd, [file.path], kind === 'untracked')).then((ok) => {
+        if (!ok || getState().cwd !== cwd) return
         const sel = getState().selected
         if (sel && sel.path === file.path) setState({ selected: null, diff: null })
       }),
@@ -243,7 +257,7 @@ function StatusView() {
   }
 
   const unstageAll = () => {
-    const paths = groups.staged.map((f) => f.path)
+    const paths = groupFiles(status).staged.map((f) => f.path)
     if (paths.length === 0) return
     run(t('action.unstageAll'), () => getApi().unstage(cwd, paths))
   }
@@ -251,15 +265,19 @@ function StatusView() {
   const total = (status?.files ?? []).length
   return h('div', { className: 'gg-status' },
     h(CommitBox, {}),
+    total > 0 && h('input', { className: 'gg-input gg-filter', type: 'search', placeholder: t('search.files'),
+      value: filter, onChange: (e) => setFilter(e.target.value) }),
     statusError
       ? h('div', { className: 'gg-empty gg-empty-err' }, `${t('status.error')}: ${statusError}`)
-      : total === 0
+      : total === 0 && !selected?.cat
         ? h('div', { className: 'gg-empty' }, t('group.clean'))
         : h('div', { className: 'gg-status-main' },
           h('div', { className: 'gg-files' },
             h(Group, {
               label: 'group.conflicts', files: groups.conflicts, kind: 'conflict',
-              onOpen: openDiff, onToggle: (f) => { openDiff(f, 'conflict') },
+              onOpen: openDiff, onToggle: (f) => confirmThen({
+                body: t('confirm.resolve', { name: f.path }), action: () => toggle(f, 'conflict'),
+              }),
             }),
             h(Group, {
               label: 'group.staged', files: groups.staged, kind: 'staged',

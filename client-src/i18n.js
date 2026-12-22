@@ -3,6 +3,17 @@
  * flips to English when the document language starts with 'en'.
  */
 const zh = {
+  'log.file': '文件历史',
+  'log.all': '全部提交',
+  'search.log': '筛选已加载的提交、作者、分支或哈希',
+  'search.branch': '搜索分支',
+  'search.files': '筛选变更路径',
+  'log.more': '再加载 100 条',
+  'stash.include': '包含未跟踪文件',
+  'action.preview': '查看差异',
+  'action.resolve': '标记为已解决并暂存',
+  'confirm.resolve': '确认已处理 {name} 的冲突并暂存当前内容？',
+  'branch.track': '跟踪并切换',
   'panel.title': '源代码管理 (Git)',
   'panel.close': '关闭面板',
   'tab.status': '变更',
@@ -111,6 +122,17 @@ const zh = {
 }
 
 const en = {
+  'log.file': 'File history',
+  'log.all': 'All commits',
+  'search.log': 'Filter loaded history by message, author, ref or hash',
+  'search.branch': 'Search branches',
+  'search.files': 'Filter changed paths',
+  'log.more': 'Load 100 more',
+  'stash.include': 'Include untracked files',
+  'action.preview': 'View diff',
+  'action.resolve': 'Mark resolved and stage',
+  'confirm.resolve': 'Stage the current contents of {name} as resolved?',
+  'branch.track': 'Track and switch',
   'panel.title': 'Source Control (Git)',
   'panel.close': 'Close panel',
   'tab.status': 'Changes',

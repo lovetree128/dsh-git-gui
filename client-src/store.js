@@ -17,6 +17,7 @@ const initial = {
   selected: null,     // {path, staged, untracked, cat}
   diff: null,         // {path, staged, untracked, cat, loading, error, data}
   commits: [],
+  logPath: null,
   logError: null,
   refs: [],
   refsError: null,
@@ -54,7 +55,7 @@ function resetWorkspace(cwd, sessionId) {
     sessionRunning: state.sessionRunning,
     open: state.open,
     tab: state.tab,
-    commitMsg: state.commitMsg,
+
   }
   for (const listener of listeners) listener()
 }

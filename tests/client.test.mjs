@@ -123,3 +123,28 @@ test('footer entry renders (SSR smoke) with a badge when files changed', () => {
   assert.match(html, /gg-badge/)
   assert.match(html, />2</)
 })
+
+test('all six Git views render with a repository open', () => {
+  const React = require('react')
+  const { renderToString } = require('react-dom/server')
+  const plugin = capturedFactory.factory((spec) => require(spec))
+  let Panel
+  plugin.apply({
+    connection: {}, effect: (fn) => fn(),
+    slots: {
+      inject: (_, fn) => fn(),
+      register: ({ name }, view) => { if (name === 'shell.overlay') Panel = view },
+    },
+  })
+  for (const tab of ['status', 'files', 'log', 'branches', 'stash', 'timeline']) {
+    plugin.__test.setState({
+      open: true, cwd: 'repo', tab, check: { repo: true }, status: { files: [], branch: {} },
+      refs: [{ name: 'topic/test', current: true }],
+      stashes: [{ ref: 'stash@{0}', subject: 'work' }],
+      commits: [{ hash: 'a'.repeat(40), refs: [], subject: 'first' }],
+    })
+    const html = renderToString(React.createElement(Panel, { useSessions: () => ({}) }))
+    assert.equal(html.match(/role="tab"/g)?.length, 6)
+    assert.match(html, /aria-selected="true"/)
+  }
+})

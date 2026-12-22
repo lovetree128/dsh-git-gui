@@ -9,7 +9,7 @@ import plugin from '../lib/index.js'
 import { runGit } from '../lib/runner.js'
 
 const EXPECTED_ENDPOINTS = [
-  'check', 'status', 'diff', 'log', 'branches', 'identity', 'activity',
+  'check', 'status', 'diff', 'log', 'preview', 'branches', 'identity', 'activity',
   'tree', 'cat',
   'stage', 'unstage', 'discard', 'commit', 'switchBranch', 'merge', 'pull',
   'push', 'fetch', 'remoteList', 'remoteAdd', 'stash', 'revert', 'reset', 'init',
@@ -96,6 +96,9 @@ test('full lifecycle: write → status → stage → diff → commit → log', a
   const st1 = await service.status(repo)
   assert.equal(st1.files.find((f) => f.path === 'a.txt').x, 'A')
 
+  assert.equal((await service.unstage(repo, ['a.txt'])).ok, true)
+  assert.equal((await service.status(repo)).files[0].x, '?')
+  await service.stage(repo, ['a.txt'])
   const cached = await service.diff(repo, 'a.txt', true, null, false)
   assert.equal(cached.ok, true)
   assert.ok(cached.diff.files[0].hunks.length > 0)
@@ -132,6 +135,10 @@ test('identity + branches + switchBranch + merge', async () => {
   const merge = await service.merge(repo, 'feature')
   assert.equal(merge.ok, true)
   assert.equal(fs.existsSync(path.join(repo, 'f.txt')), true)
+  const history = await service.log(repo, 10, null)
+  const older = history.commits[1].hash
+  assert.match(older, /^[a-f0-9]{40}$/)
+  assert.match((await service.preview(repo, older, false)).output, /\+hello/)
 })
 
 test('discard / unstage / stash / reset / revert paths', async () => {
@@ -146,9 +153,12 @@ test('discard / unstage / stash / reset / revert paths', async () => {
 
   fs.writeFileSync(path.join(repo, 'a.txt'), 'stashed\n')
   const push = await service.stash(repo, 'push', 'tmp', null)
-  assert.equal(push.ok, true)
+  assert.equal(push.ok, true, JSON.stringify(push))
   const list = await service.stash(repo, 'list', null, null)
   assert.equal(list.stashes.length, 1)
+  const preview = await service.preview(repo, list.stashes[0].hash, true)
+  assert.match(preview.output, /\+stashed/)
+  assert.equal((await service.preview(repo, '--all', false)).ok, false)
   assert.equal(fs.readFileSync(path.join(repo, 'a.txt'), 'utf8'), 'hello\nworld\n')
   const pop = await service.stash(repo, 'pop', null, 'stash@{0}')
   assert.equal(pop.ok, true)
@@ -242,7 +252,7 @@ test('remote: list/add + push -u fallback + pull + fetch (local bare remote)', a
 
   // push with no upstream → -u fallback establishes tracking
   const push = await service.push(repo)
-  assert.equal(push.ok, true)
+  assert.equal(push.ok, true, JSON.stringify(push))
   assert.match(push.output, /master/)
 
   // a second working copy commits and pushes
@@ -324,6 +334,20 @@ test('multiple nested repos: reported without picking a winner', async () => {
   assert.equal(status.ok, false)
   assert.equal(status.code, 'NOT_REPO')
   fs.rmSync(parent, { recursive: true, force: true })
+})
+
+test('literal filenames, untracked stash and slash branch names', async () => {
+  const service = ctx.get('gitService')
+  fs.writeFileSync(path.join(repo, '[x].txt'), 'literal')
+  fs.writeFileSync(path.join(repo, 'x.txt'), 'other')
+  assert.equal((await service.stage(repo, ['[x].txt'])).ok, true)
+  const status = await service.status(repo)
+  assert.equal(status.files.find((f) => f.path === 'x.txt').x, '?')
+  const stash = await service.stash(repo, 'pushAll', 'both', null)
+  assert.equal(stash.ok, true)
+  assert.equal(fs.existsSync(path.join(repo, 'x.txt')), false, stash.output)
+  assert.equal((await service.switchBranch(repo, 'topic/test', true)).ok, true)
+  assert.ok((await service.branches(repo)).refs.some((r) => r.name === 'topic/test' && !r.remote))
 })
 
 test('dispose removes the service', async () => {
