@@ -1,6 +1,6 @@
 {
   "name": "@amorligno/dsh-git-gui",
-  "version": "0.1.3",
+  "version": "0.2.0",
   "description": "Git GUI panel for the DeepSeek Harness web surface: visualize working-tree changes (including every modification the agent makes), stage/commit/branch/merge/log/pull/push/stash/revert — all from the browser.",
   "type": "module",
   "main": "lib/index.js",
